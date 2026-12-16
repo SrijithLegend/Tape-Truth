@@ -259,8 +259,9 @@ def measure(cap: Capture, p: DeviceProfile, cfg: MeasureConfig = MeasureConfig()
 
     # Signal gate: torch return off the retro patch must clear the noise floor and clearly
     # beat the diffuse patch, or we're not seeing retroreflection at all.
-    m.retro_signal = percentile(diff[retro], 50)
-    m.diffuse_ratio = percentile(diff[diffuse], 50) / m.retro_signal if m.retro_signal > 0 else math.inf
+    m.retro_signal = percentile(diff[retro], 50) if retro.any() else 0.0
+    diffuse_signal = percentile(diff[diffuse], 50) if diffuse.any() else 0.0
+    m.diffuse_ratio = diffuse_signal / m.retro_signal if m.retro_signal > 0 else math.inf
     if m.retro_signal < cfg.noise_floor:
         m.failures.append("LOW_SIGNAL")
     elif m.diffuse_ratio > cfg.max_diffuse_ratio:
