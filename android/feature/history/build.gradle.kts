@@ -15,6 +15,7 @@ android {
 
 dependencies {
     implementation(project(":core:data"))
+    implementation(libs.activity.compose)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(platform(libs.compose.bom))

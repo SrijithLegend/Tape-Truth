@@ -14,6 +14,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // Real phones are ARM; x86_64 is for the emulator. Ship an App Bundle so each device gets one ABI.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // Emulator -> host machine. Override for devices: ./gradlew -PapiUrl=https://api.example.in/
         buildConfigField("String", "API_URL", "\"${project.findProperty("apiUrl") ?: "http://10.0.2.2:8000/"}\"")
     }

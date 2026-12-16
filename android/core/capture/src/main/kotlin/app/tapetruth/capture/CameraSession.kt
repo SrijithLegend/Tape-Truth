@@ -74,8 +74,14 @@ class CameraSession private constructor(
         }
     }
 
+    /** Most recent analysis frame (e.g. for plate OCR). */
+    @Volatile var latest: TaggedFrame? = null
+        private set
+
     private fun emit(f: Frame, r: CaptureResult, ts: Long) {
-        _frames.tryEmit(TaggedFrame(f, r, ts))
+        val t = TaggedFrame(f, r, ts)
+        latest = t
+        _frames.tryEmit(t)
     }
 
     init {
