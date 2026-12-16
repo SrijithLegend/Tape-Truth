@@ -1,0 +1,41 @@
+{
+  "version": "config-2027.01.0",
+  "thresholds": {
+    "version": "thresholds-2027.01",
+    "note": "PLACEHOLDER minimums (ECE 104 class C style). Verify against AIS 090; marginal band must come from Phase 0 error data.",
+    "rules": {
+      "white":  {"min_ra": 250.0, "marginal_band": 40.0},
+      "yellow": {"min_ra": 170.0, "marginal_band": 30.0},
+      "red":    {"min_ra": 65.0,  "marginal_band": 12.0}
+    }
+  },
+  "measure": {
+    "target_observation_angle_deg": 0.33,
+    "distance_tolerance": 0.15,
+    "max_tilt_deg": 20.0,
+    "max_saturated_fraction": 0.01,
+    "noise_floor": 0.01,
+    "max_diffuse_ratio": 0.5,
+    "max_marker_shift_px": 3.0,
+    "min_sharpness": 0.25,
+    "min_tape_px": 200,
+    "seg_fraction": 0.3,
+    "min_component_px": 50,
+    "min_aspect": 2.5
+  },
+  "device_profiles": [
+    {
+      "model": "synth",
+      "flash_lens_offset_mm": 10.0,
+      "raw_supported": false,
+      "black_level": 0,
+      "white_level": 255,
+      "gamma_curve": [[0.0,0.0],[0.0625,0.00224],[0.125,0.01031],[0.1875,0.02515],[0.25,0.04737],[0.3125,0.07739],[0.375,0.11558],[0.4375,0.16224],[0.5,0.21764],[0.5625,0.28201],[0.625,0.35558],[0.6875,0.43853],[0.75,0.53105],[0.8125,0.6333],[0.875,0.74545],[0.9375,0.86763],[1.0,1.0]],
+      "geometry_correction": 1.0,
+      "version": 1
+    }
+  ],
+  "card_batches": [
+    {"batch_id": "DEV-0001", "patch_ra": 500.0, "expires_on": "2028-12-31"}
+  ]
+}
