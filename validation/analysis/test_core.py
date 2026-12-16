@@ -87,7 +87,8 @@ def test_analyze_end_to_end(tmp_path):
         off, on, mon, _ = synth.render(shape=(720, 960), card_quad=quad, tape_rect=(80, 480, 880, 560), tape_r=r)
         side = np.mean([np.hypot(*(c[(k + 1) % 4] - c[k])) for c in mon.values() for k in range(4)])
         d = tmp_path / f"s{i}"; d.mkdir()
-        cv2.imwrite(str(d / "off.png"), off); cv2.imwrite(str(d / "on.png"), on)
+        ext = "pgm" if i % 2 else "png"   # lab app writes PGM; PNG also accepted
+        cv2.imwrite(str(d / f"off.{ext}"), off); cv2.imwrite(str(d / f"on.{ext}"), on)
         meta = {"model": "synth", "focal_px": M.target_distance_mm(P, CFG) * side / 30, "captured_at": "2027-01-05T10:00:00", "raw": False}
         (d / "meta.json").write_text(json.dumps(meta))
         rows.append(f"s{i},{r * 500 * 1.02},white,DEV-0001")   # meter reads 2% high

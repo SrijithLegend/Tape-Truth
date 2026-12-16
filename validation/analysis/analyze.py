@@ -4,7 +4,8 @@
 
 DATASET_DIR holds one folder per capture, as written by validation/capture-app:
     <sample_id>/meta.json            {"model", "focal_px", "captured_at", "raw": bool, ...}
-    <sample_id>/off.png, on.png      8-bit luma (YUV path)   or
+    <sample_id>/off.pgm, on.pgm      8-bit luma (YUV path; what the lab and inspection apps write)   or
+    <sample_id>/off.png, on.png      8-bit luma   or
     <sample_id>/off_raw.png, on_raw.png   16-bit Bayer mosaic (RAW path)
 plus DATASET_DIR/readings.csv with columns: sample_id, meter_ra, colour, batch_id
 
@@ -50,8 +51,9 @@ def load_frames(d, meta):
             # ponytail: 2x2 bin of the Bayer mosaic as luminance; per-channel if colour matters.
             return a[:h, :w].reshape(h // 2, 2, w // 2, 2).mean(axis=(1, 3))
         return rd("off_raw.png"), rd("on_raw.png"), meta["focal_px"] / 2
-    rd = lambda n: cv2.imread(str(d / n), cv2.IMREAD_GRAYSCALE)
-    return rd("off.png"), rd("on.png"), meta["focal_px"]
+    ext = "pgm" if (d / "off.pgm").exists() else "png"
+    rd = lambda n: cv2.imread(str(d / f"{n}.{ext}"), cv2.IMREAD_GRAYSCALE)
+    return rd("off"), rd("on"), meta["focal_px"]
 
 
 def pearson(a, b):

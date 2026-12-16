@@ -17,3 +17,8 @@ if (hasSdk) {
     include(":app", ":feature:inspect", ":feature:history", ":feature:auth")
     include(":core:capture", ":core:data", ":core:network", ":core:config")
 }
+if (hasSdk) {
+    // Phase 0 lab capture tool lives with the validation tooling but builds with this project.
+    include(":capture-app")
+    project(":capture-app").projectDir = file("../validation/capture-app")
+}
