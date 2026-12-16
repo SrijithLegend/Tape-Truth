@@ -190,7 +190,7 @@ def test_auth_and_config(world):
 
 def test_upload_url_signature(world):
     c = world["c"]
-    assert c.put("/uploads/inspections/x/y/off.png?exp=9999999999&sig=bad", content=b"x").status_code == 403
+    assert c.put("/uploads/inspections/x/y/off.pgm?exp=9999999999&sig=bad", content=b"x").status_code == 403
 
 
 def test_retention_purge(world, monkeypatch):
@@ -202,4 +202,4 @@ def test_retention_purge(world, monkeypatch):
     from workers.jobs import purge_old_frames
     from services import storage
     assert purge_old_frames() == 1
-    assert storage.read(f"inspections/{body['id']}/{next(iter(body['upload_urls']))}/off.png") is None
+    assert storage.read(f"inspections/{body['id']}/{next(iter(body['upload_urls']))}/off.pgm") is None

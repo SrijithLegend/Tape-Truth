@@ -258,7 +258,7 @@ class InspectionUpload(BaseModel):
 
 
 def frame_keys(insp_id, m_id):
-    return f"inspections/{insp_id}/{m_id}/off.png", f"inspections/{insp_id}/{m_id}/on.png"
+    return f"inspections/{insp_id}/{m_id}/off.pgm", f"inspections/{insp_id}/{m_id}/on.pgm"
 
 
 def upload_urls(insp: Inspection):
