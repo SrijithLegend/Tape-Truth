@@ -1,0 +1,46 @@
+# Local stack: Postgres+PostGIS, MinIO (S3-compatible), API, worker, dashboard.
+#   docker compose up --build      then   http://localhost:3000
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment: { POSTGRES_USER: tt, POSTGRES_PASSWORD: tt, POSTGRES_DB: tapetruth }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  minio:
+    image: minio/minio
+    command: server /data --console-address :9001
+    environment: { MINIO_ROOT_USER: minio, MINIO_ROOT_PASSWORD: minio-secret }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [objdata:/data]
+  minio-init:
+    image: minio/mc
+    depends_on: [minio]
+    entrypoint: sh -c "until mc alias set m http://minio:9000 minio minio-secret; do sleep 1; done; mc mb -p m/frames"
+  api:
+    build: ./backend
+    depends_on: [db, minio-init]
+    ports: ["8000:8000"]
+    environment: &apienv
+      DATABASE_URL: postgresql+psycopg://tt:tt@db/tapetruth
+      JWT_SECRET: change-me-to-a-long-random-string-0123456789
+      DEV_MODE: "1"
+      ADMIN_PHONE: "+910000000001"
+      STORAGE: s3
+      S3_BUCKET: frames
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000   # LAN IP of this machine for a real phone
+      AWS_ACCESS_KEY_ID: minio
+      AWS_SECRET_ACCESS_KEY: minio-secret
+      AWS_DEFAULT_REGION: us-east-1
+      CORS_ORIGINS: http://localhost:3000
+  worker:
+    build: ./backend
+    depends_on: [api]
+    command: python -m workers.jobs
+    environment: *apienv
+  dashboard:
+    build: ./dashboard
+    depends_on: [api]
+    ports: ["3000:3000"]
+    environment: { NEXT_PUBLIC_API_URL: "http://localhost:8000" }
+volumes: { pgdata: {}, objdata: {} }
