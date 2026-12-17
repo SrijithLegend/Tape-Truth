@@ -15,7 +15,7 @@ val hasSdk = file("local.properties").let { it.exists() && it.readText().contain
     System.getenv("ANDROID_HOME") != null || System.getenv("ANDROID_SDK_ROOT") != null
 if (hasSdk) {
     include(":app", ":feature:inspect", ":feature:history", ":feature:auth")
-    include(":core:capture", ":core:data", ":core:network", ":core:config")
+    include(":core:capture", ":core:data", ":core:network", ":core:config", ":core:ui")
 }
 if (hasSdk) {
     // Phase 0 lab capture tool lives with the validation tooling but builds with this project.

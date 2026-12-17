@@ -33,5 +33,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return r.json();
 }
 
-export const VERDICT_COLOR: Record<Verdict, string> = { PASS: "#2e7d32", MARGINAL: "#c08a00", RETAKE: "#6b6b6b", FAIL: "#c62828" };
+export const VERDICTS: Verdict[] = ["PASS", "MARGINAL", "FAIL", "RETAKE"];
+export const VERDICT_COLOR: Record<Verdict, string> = { PASS: "#1f7a4d", MARGINAL: "#f2b705", RETAKE: "#64707a", FAIL: "#c8241c" };
+/** Darker text colour for verdicts whose fill is too light to read on white. */
+export const VERDICT_TEXT: Record<Verdict, string> = { ...VERDICT_COLOR, MARGINAL: "#8a6100" };
+export const VERDICT_LABEL: Record<Verdict, string> = { PASS: "Pass", MARGINAL: "Marginal", FAIL: "Fail", RETAKE: "Retake" };
 export const fmt = (iso: string) => new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });

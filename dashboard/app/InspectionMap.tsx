@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type { Map as LMap, LayerGroup } from "leaflet";
-import { VERDICT_COLOR, type Inspection } from "@/lib/api";
+import { VERDICT_COLOR, VERDICT_LABEL, type Inspection } from "@/lib/api";
 
 /** OpenStreetMap with one dot per inspection, coloured by verdict. */
 export default function InspectionMap({ items, onPick }: { items: Inspection[]; onPick: (id: string) => void }) {
@@ -23,7 +23,7 @@ export default function InspectionMap({ items, onPick }: { items: Inspection[]; 
       layer.current!.clearLayers();
       const pts = items.filter((i) => i.lat != null && i.lng != null);
       for (const i of pts) {
-        L.circleMarker([i.lat!, i.lng!], { radius: 7, color: "#fff", weight: 1, fillColor: VERDICT_COLOR[i.overall_verdict], fillOpacity: 0.9 })
+        L.circleMarker([i.lat!, i.lng!], { radius: 7, color: "#1e2a33", weight: 1.5, fillColor: VERDICT_COLOR[i.overall_verdict], fillOpacity: 0.9 })
           .bindTooltip(`${i.plate_number} · ${i.overall_verdict}`)
           .on("click", () => onPick(i.id))
           .addTo(layer.current!);

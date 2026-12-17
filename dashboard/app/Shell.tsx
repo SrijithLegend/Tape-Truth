@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { session, type User } from "@/lib/api";
 
-/** Header + auth guard for every signed-in page. */
+const ROLE: Record<string, string> = { admin: "Admin", supervisor: "Supervisor", fleet_owner: "Fleet owner", inspector: "Inspector" };
+
+/** Top bar + auth guard for every signed-in page. */
 export default function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
@@ -15,12 +17,15 @@ export default function Shell({ children }: { children: ReactNode }) {
   if (!user) return null;
   return (
     <>
-      <header>
-        <Link href="/" className="brand" style={{ color: "inherit", textDecoration: "none" }}>Tape-Truth</Link>
-        <span className="muted">{user.role === "fleet_owner" ? "Your vehicles" : user.role}</span>
-        <span className="spacer" />
-        <span className="muted">{user.name}</span>
-        <button className="secondary" onClick={() => { session.clear(); router.replace("/login"); }}>Sign out</button>
+      <header className="topbar">
+        <div className="topbar-in">
+          <Link href="/" className="brand">Tape-Truth</Link>
+          <div className="who">
+            {user.name || "Signed in"}
+            <small>{ROLE[user.role] ?? user.role}</small>
+          </div>
+          <button className="btn ghost" onClick={() => { session.clear(); router.replace("/login"); }}>Sign out</button>
+        </div>
       </header>
       <main>{children}</main>
     </>

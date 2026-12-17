@@ -6,7 +6,37 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import app.tapetruth.data.SyncStatus
+import app.tapetruth.ui.Muted
+import app.tapetruth.ui.Panel
+import app.tapetruth.ui.PlateChip
+import app.tapetruth.ui.TopBar
+import app.tapetruth.ui.VerdictPill
+import app.tapetruth.ui.verdictColor
+import app.tapetruth.ui.verdictLabel
+import app.tapetruth.ui.verdictTextColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +44,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,55 +86,73 @@ class HistoryViewModel @Inject constructor(repo: InspectionRepository) : ViewMod
 private val TIME = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault())
 private fun time(ms: Long) = TIME.format(Instant.ofEpochMilli(ms))
 
-fun verdictColor(v: String) = when (v) {
-    "PASS" -> Color(0xFF2E7D32)
-    "MARGINAL" -> Color(0xFFF9A825)
-    "FAIL" -> Color(0xFFC62828)
-    else -> Color(0xFF616161)
-}
-
 @Composable
-fun HistoryScreen(vm: HistoryViewModel = hiltViewModel()) {
+fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = hiltViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     val plate by vm.plate.collectAsStateWithLifecycle()
     val verdict by vm.verdict.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let { writeCsv(ctx, it, items) } }
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> uri?.let { writePdf(ctx, it, items) } }
+    var menu by remember { mutableStateOf(false) }
+    val filtered = plate.isNotBlank() || verdict != null
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(plate, { vm.plate.value = it }, Modifier.fillMaxWidth(), label = { Text("Plate") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (v in listOf("PASS", "MARGINAL", "FAIL", "RETAKE")) {
-                FilterChip(verdict == v, { vm.verdict.value = if (verdict == v) null else v }, label = { Text(v.lowercase()) })
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Past inspections", onBack, subtitle = if (items.size == 1) "1 inspection" else "${items.size} inspections") {
+            Box {
+                IconButton({ menu = true }, enabled = items.isNotEmpty()) { Icon(Icons.Default.MoreVert, "Export", tint = Color.White) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Export as CSV") }, { menu = false; csv.launch("tape-truth.csv") })
+                    DropdownMenuItem({ Text("Export as PDF") }, { menu = false; pdf.launch("tape-truth.pdf") })
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ csv.launch("tape-truth.csv") }, enabled = items.isNotEmpty()) { Text("Export CSV") }
-            OutlinedButton({ pdf.launch("tape-truth.pdf") }, enabled = items.isNotEmpty()) { Text("Export PDF") }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(plate, { vm.plate.value = it.uppercase() }, Modifier.fillMaxWidth(), placeholder = { Text("Search by plate") },
+                leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (v in listOf("PASS", "MARGINAL", "FAIL", "RETAKE")) {
+                    FilterChip(verdict == v, { vm.verdict.value = if (verdict == v) null else v }, label = { Text(verdictLabel(v)) },
+                        leadingIcon = { Box(Modifier.size(8.dp).background(verdictColor(v), CircleShape)) })
+                }
+            }
         }
-        if (items.isEmpty()) Text("No inspections yet.", Modifier.padding(top = 24.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(items, key = { it.inspection.id }) { Row(it) }
+        if (items.isEmpty()) {
+            Text(if (filtered) "No inspections match." else "No inspections yet. Saved inspections appear here.",
+                Modifier.fillMaxWidth().padding(32.dp), color = Muted, textAlign = TextAlign.Center)
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(items, key = { it.inspection.id }) { Item(it) }
         }
     }
 }
 
 @Composable
-private fun Row(item: InspectionWithMeasurements) {
+private fun Item(item: InspectionWithMeasurements) {
     val i = item.inspection
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(i.plate, fontWeight = FontWeight.Bold)
-                Text(i.overallVerdict, color = verdictColor(i.overallVerdict), fontWeight = FontWeight.Bold)
+    Panel {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PlateChip(i.plate)
+                Spacer(Modifier.weight(1f))
+                VerdictPill(i.overallVerdict)
             }
-            Text("${time(i.capturedAtMs)} · ${i.syncStatus.name.lowercase()}" + (i.syncError?.let { " — $it" } ?: ""),
-                style = MaterialTheme.typography.bodySmall)
-            for (m in item.measurements.sortedBy { it.side }) {
-                Text("${m.side} (${m.tapeColour}): ${m.verdict}" + (m.estRa?.let { " · R_A ≈ %.0f".format(it) } ?: "") +
-                    (m.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for (m in item.measurements.sortedBy { it.side }) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(m.side.replaceFirstChar { it.uppercase() } + " ", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text(m.estRa?.let { "%.0f".format(it) } ?: "–", color = verdictTextColor(m.verdict), fontWeight = FontWeight.Bold)
+                    }
+                }
             }
+            val sync = when (i.syncStatus) {
+                SyncStatus.COMPLETE -> "Uploaded"
+                SyncStatus.PENDING -> "Waiting to upload"
+                SyncStatus.FAILED -> "Upload failed" + (i.syncError?.let { ": $it" } ?: "")
+            }
+            Text("${time(i.capturedAtMs)}  ·  $sync", style = MaterialTheme.typography.bodySmall,
+                color = if (i.syncStatus == SyncStatus.FAILED) MaterialTheme.colorScheme.error else Muted, maxLines = 2)
         }
     }
 }

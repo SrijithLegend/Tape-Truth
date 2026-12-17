@@ -6,27 +6,41 @@ import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +61,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,78 +73,169 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tapetruth.capture.CameraSession
 import app.tapetruth.measure.Pt
-import app.tapetruth.verdict.Verdict
+import app.tapetruth.ui.Asphalt
+import app.tapetruth.ui.BigButton
+import app.tapetruth.ui.BigOutlinedButton
+import app.tapetruth.ui.Fact
+import app.tapetruth.ui.MarginalAmber
+import app.tapetruth.ui.MarginalText
+import app.tapetruth.ui.Muted
+import app.tapetruth.ui.Panel
+import app.tapetruth.ui.PassGreen
+import app.tapetruth.ui.PlateChip
+import app.tapetruth.ui.StatusRow
+import app.tapetruth.ui.TapeRed
+import app.tapetruth.ui.TapeStripe
+import app.tapetruth.ui.TopBar
+import app.tapetruth.ui.VerdictPill
+import app.tapetruth.ui.verdictColor
+import app.tapetruth.ui.verdictLabel
 import kotlinx.coroutines.launch
 
-private fun verdictColor(v: Verdict) = when (v) {
-    Verdict.PASS -> Color(0xFF2E7D32)
-    Verdict.MARGINAL -> Color(0xFFF9A825)
-    Verdict.FAIL -> Color(0xFFC62828)
-    Verdict.RETAKE -> Color(0xFF616161)
+/** Quality-gate codes from :core:measure in the words of spec §6.2. */
+private fun reasonText(code: String?) = when (code) {
+    null -> null
+    "CARD_MISSING" -> "Card not found"
+    "CARD_UNKNOWN" -> "Card not recognised"
+    "CARD_EXPIRED" -> "Card expired"
+    "TOO_FAR" -> "Too far from the card"
+    "TOO_CLOSE" -> "Too close to the card"
+    "TILT" -> "Not held straight"
+    "BLUR" -> "Photo blurred"
+    "SATURATED" -> "Too bright"
+    "LOW_SIGNAL" -> "Too much sunlight"
+    "NO_RETRO" -> "Reference patch not readable"
+    "COVERAGE" -> "Not enough tape in view"
+    "NO_RULE" -> "No threshold for this tape colour"
+    else -> code.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
+
+private fun side(s: String) = s.replaceFirstChar { it.uppercase() }
+
+private val whiteField @Composable get() =
+    OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White)
 
 @Composable
 fun InspectScreen(onDone: () -> Unit, vm: InspectViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     when (val step = s.step) {
-        Step.Setup -> SetupScreen(vm, s)
-        is Step.Capturing -> CaptureScreen(vm, s)
+        Step.Setup -> SetupScreen(vm, s, onDone)
+        is Step.Capturing -> CaptureScreen(vm, s, step.index, onDone)
         is Step.Review -> ReviewScreen(vm, s, step)
         Step.Result -> ResultScreen(vm, s)
-        is Step.Saved -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Saved", style = MaterialTheme.typography.headlineMedium)
-            Text("Signed and stored on this phone. It will upload when there is a connection.")
-            Button(vm::restart) { Text("New inspection") }
-            OutlinedButton(onDone) { Text("Done") }
-        }
+        is Step.Saved -> SavedScreen(vm, s.plate, onDone)
     }
 }
 
+// ---- 1. setup ---------------------------------------------------------------------------
+
 @Composable
-private fun SetupScreen(vm: InspectViewModel, s: InspectState) {
+private fun SetupScreen(vm: InspectViewModel, s: InspectState, onBack: () -> Unit) {
     val cfg = vm.config
-    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("New inspection", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxSize()) {
+        TopBar("New inspection", onBack)
         if (vm.profile == null) {
-            Text("Device not calibrated", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-            Text("This phone model has no device profile yet, so its readings can't be trusted. Ask an admin to profile it.")
+            Column(Modifier.padding(16.dp)) {
+                Panel { StatusRow(false, "This phone isn't calibrated", "Its readings can't be trusted until an admin adds a device profile for this model.") }
+            }
             return@Column
         }
-        if (cfg.stale) Text("Config is ${cfg.ageDays} days old — connect to refresh thresholds and card list.", color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(s.plate, vm::setPlate, Modifier.fillMaxWidth(), label = { Text("Plate number (or read it on the next screen)") }, singleLine = true)
-        Text("Sides and tape colour", style = MaterialTheme.typography.titleMedium)
-        for (plan in s.plans) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Checkbox(plan.enabled, { vm.togglePlan(plan.side) })
-                Text(plan.side, Modifier.padding(end = 8.dp))
-                for (c in cfg.thresholds.rules.keys) FilterChip(plan.colour == c, { vm.setColour(plan.side, c) }, label = { Text(c) })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (cfg.stale) Panel { StatusRow(false, "Rules are ${cfg.ageDays} days old", "Connect to refresh thresholds and the card list.") }
+
+            Text("Vehicle", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(s.plate, vm::setPlate, Modifier.fillMaxWidth(), placeholder = { Text("KA01AB1234") },
+                label = { Text("Plate number") }, supportingText = { Text("Or read it with the camera on the next screen.") },
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters), singleLine = true, colors = whiteField)
+
+            Text("Sides to measure", style = MaterialTheme.typography.titleMedium)
+            Panel {
+                s.plans.forEachIndexed { i, plan ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { vm.togglePlan(plan.side) },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(plan.enabled, { vm.togglePlan(plan.side) })
+                            Text(side(plan.side), fontWeight = FontWeight.Bold, color = if (plan.enabled) Asphalt else Muted)
+                        }
+                        if (plan.enabled) Row(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (c in cfg.thresholds.rules.keys) TapeColourChip(c, plan.colour == c) { vm.setColour(plan.side, c) }
+                        }
+                    }
+                }
             }
+            Text("Judged with ${cfg.thresholds.version}.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
-        Button(vm::start, Modifier.fillMaxWidth(), enabled = s.plans.any { it.enabled }) { Text("Start") }
-        Text("Thresholds ${cfg.thresholds.version} · config ${cfg.version}", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(16.dp)) {
+            val n = s.plans.count { it.enabled }
+            BigButton(if (n == 0) "Choose at least one side" else "Measure $n ${if (n == 1) "side" else "sides"}", vm::start, enabled = n > 0)
+        }
     }
 }
 
 @Composable
-private fun CaptureScreen(vm: InspectViewModel, s: InspectState) {
+private fun TapeColourChip(colour: String, selected: Boolean, onClick: () -> Unit) {
+    val swatch = when (colour) { "white" -> Color.White; "yellow" -> MarginalAmber; "red" -> TapeRed; else -> Color.LightGray }
+    FilterChip(selected, onClick, label = { Text(colour.replaceFirstChar { it.uppercase() }) },
+        leadingIcon = { Box(Modifier.size(14.dp).background(swatch, CircleShape).border(1.dp, Muted, CircleShape)) },
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFDCE3E8)))
+}
+
+// ---- 2. capture -------------------------------------------------------------------------
+
+@Composable
+private fun CaptureScreen(vm: InspectViewModel, s: InspectState, index: Int, onBack: () -> Unit) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = it[Manifest.permission.CAMERA] == true }
     LaunchedEffect(Unit) { if (!granted) perms.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION)) }
     val plan = vm.activePlan ?: return
+    val total = s.plans.count { it.enabled }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("${plan.side.uppercase()} · ${plan.colour} tape", style = MaterialTheme.typography.titleLarge)
-        Text("Card: ${s.batchId ?: "looking for QR…"}", style = MaterialTheme.typography.bodySmall)
-        if (granted) CameraPreview(vm, s) else Text("Camera permission is needed to measure.")
-        Text(s.live.guidance, color = if (s.live.ready) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-        s.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(vm::capture, enabled = granted && !s.busy && s.live.ready) { Text(if (s.busy) "Measuring…" else "Capture") }
-            OutlinedButton(vm::readPlateFromCamera, enabled = granted) { Text(if (s.plate.isBlank()) "Read plate" else s.plate) }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        TopBar("${side(plan.side)} side, ${plan.colour} tape", onBack, subtitle = "Side ${index + 1} of $total")
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            if (granted) CameraPreview(vm, s) else Text("Allow camera access to measure.", Modifier.padding(24.dp), color = Color.White)
+            // Card status, top left.
+            Surface(Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.Black.copy(alpha = 0.6f), shape = MaterialTheme.shapes.small) {
+                Text(s.batchId?.let { "Card $it" } ?: "Looking for card…", Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            }
+            // Live guidance, bottom: turns green once distance and angle are right.
+            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+                color = if (s.live.ready) PassGreen else Color.Black.copy(alpha = 0.7f), shape = MaterialTheme.shapes.medium) {
+                Text(if (s.live.ready) "Hold still and press the button" else s.live.guidance, Modifier.padding(14.dp),
+                    color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            }
         }
-        if (s.lastAttempt != null && !s.busy) TextButton(vm::recordAsRetake) { Text("Can't get a clean reading — record this side as RETAKE") }
-        if (s.busy) CircularProgressIndicator()
+        s.message?.let {
+            Text(it, Modifier.fillMaxWidth().background(Color(0xFF3A1311)).padding(horizontal = 16.dp, vertical = 10.dp),
+                color = Color(0xFFFFB4AB), fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(vm::readPlateFromCamera, enabled = granted, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))) {
+                    Text(s.plate.ifBlank { "Read plate" }, color = Color.White, maxLines = 1)
+                }
+            }
+            Shutter(enabled = granted && !s.busy && s.live.ready, busy = s.busy, onClick = vm::capture)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                // After a failed attempt the inspector may give up on this side; it's recorded as Retake.
+                if (s.lastAttempt != null && !s.busy) TextButton(vm::recordAsRetake) { Text("Skip side", color = Color.White) }
+            }
+        }
+    }
+}
+
+/** Camera-style shutter: white ring, filled when a capture is possible. */
+@Composable
+private fun Shutter(enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(76.dp).border(4.dp, if (enabled) Color.White else Color.White.copy(alpha = 0.35f), CircleShape).padding(8.dp)
+        .background(if (enabled) Color.White else Color.White.copy(alpha = 0.15f), CircleShape)
+        .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Measure", onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        if (busy) CircularProgressIndicator(Modifier.size(32.dp), color = Asphalt, strokeWidth = 3.dp)
     }
 }
 
@@ -172,12 +280,14 @@ private fun CameraPreview(vm: InspectViewModel, s: InspectState) {
                     if (i == 0) path.moveTo(u.x.toFloat() * sx, u.y.toFloat() * sy) else path.lineTo(u.x.toFloat() * sx, u.y.toFloat() * sy)
                 }
                 path.close()
-                drawPath(path, if (live.ready) Color.Green else Color.Yellow, style = Stroke(4f))
+                drawPath(path, if (live.ready) Color(0xFF4ADE80) else MarginalAmber, style = Stroke(5f))
             }
         }
-        error?.let { Text(it, Modifier.align(Alignment.Center).padding(16.dp), color = Color.Red) }
+        error?.let { Text("Camera unavailable: $it", Modifier.align(Alignment.Center).padding(24.dp), color = Color.White, textAlign = TextAlign.Center) }
     }
 }
+
+// ---- 3. review --------------------------------------------------------------------------
 
 @Composable
 private fun ReviewScreen(vm: InspectViewModel, s: InspectState, step: Step.Review) {
@@ -185,44 +295,111 @@ private fun ReviewScreen(vm: InspectViewModel, s: InspectState, step: Step.Revie
     val rot = a.rotation
     val bmp = remember(a) { a.pair.on.toUprightBitmap(rot, a.m.tapeMask).asImageBitmap() }
     var box by remember { mutableStateOf(IntSize.Zero) }
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Check the tape (tinted red)", style = MaterialTheme.typography.titleLarge)
-        Text("Tap a strip to select it if the wrong area is marked.", style = MaterialTheme.typography.bodySmall)
-        Image(bmp, "Torch-on frame with detected tape", Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height)
-            .onSizeChanged { box = it }
-            .pointerInput(a) {
-                detectTapGestures { o: Offset ->
-                    val ux = o.x / box.width * bmp.width
-                    val uy = o.y / box.height * bmp.height
-                    val p = fromUpright(Pt(ux.toDouble(), uy.toDouble()), a.pair.on.width, a.pair.on.height, rot)
-                    vm.tapTape(p.x.toInt(), p.y.toInt())
+    val plan = vm.activePlan
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Check the tape", subtitle = plan?.let { "${side(it.side)} side, ${it.colour} tape" })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Box(Modifier.background(Color.Black)) {
+                Image(bmp, "Flash photo with the detected tape tinted red", Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height)
+                    .onSizeChanged { box = it }
+                    .pointerInput(a) {
+                        detectTapGestures { o: Offset ->
+                            val ux = o.x / box.width * bmp.width
+                            val uy = o.y / box.height * bmp.height
+                            val p = fromUpright(Pt(ux.toDouble(), uy.toDouble()), a.pair.on.width, a.pair.on.height, rot)
+                            vm.tapTape(p.x.toInt(), p.y.toInt())
+                        }
+                    })
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("The tape found is tinted red. If it picked the wrong area, tap the tape strip in the photo.", color = Muted)
+                Panel {
+                    Row(Modifier.padding(16.dp)) {
+                        Fact("Est. Rₐ", a.m.estRa?.let { "%.0f".format(it) } ?: "–", Modifier.weight(1f))
+                        Fact("Ratio", a.m.ratio?.let { "%.3f".format(it) } ?: "–", Modifier.weight(1f))
+                        Fact("Tape area", "${a.m.tapePx} px", Modifier.weight(1f))
+                        Fact("Distance", a.m.distanceMm?.let { "%.2f m".format(it / 1000) } ?: "–", Modifier.weight(1f))
+                    }
                 }
-            })
-        a.m.ratio?.let { Text("Ratio %.3f · R_A ≈ %s · %d px · %.2f m".format(it, a.m.estRa?.let { r -> "%.0f".format(r) } ?: "?", a.m.tapePx, (a.m.distanceMm ?: 0.0) / 1000)) }
-        s.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(vm::confirm, enabled = a.m.ok) { Text("Confirm") }
-            OutlinedButton(vm::retake) { Text("Retake") }
+                s.message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
+            }
+        }
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigOutlinedButton("Retake", vm::retake, Modifier.weight(1f))
+            BigButton("Use this reading", vm::confirm, Modifier.weight(1f), enabled = a.m.ok)
         }
     }
 }
 
+// ---- 4. result --------------------------------------------------------------------------
+
 @Composable
 private fun ResultScreen(vm: InspectViewModel, s: InspectState) {
     val overall = vm.overallVerdict()
-    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Result", style = MaterialTheme.typography.headlineSmall)
-        overall?.let { Text(it.name, style = MaterialTheme.typography.displayMedium, color = verdictColor(it), fontWeight = FontWeight.Bold) }
-        for (o in s.outcomes) Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("${o.plan.side} · ${o.plan.colour}", fontWeight = FontWeight.Bold)
-                Text(o.result.verdict.name + (o.result.reason?.let { " ($it)" } ?: ""), color = verdictColor(o.result.verdict))
-                o.attempt.m.estRa?.let { Text("Estimated R_A ≈ %.0f cd/lx/m²".format(it)) }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            overall?.let { v ->
+                Column(Modifier.fillMaxWidth().background(if (v.name == "MARGINAL") MarginalText else verdictColor(v.name))
+                    .padding(horizontal = 20.dp, vertical = 28.dp)) {
+                    Text("Overall result", color = Color.White.copy(alpha = 0.8f))
+                    Text(verdictLabel(v.name), color = Color.White, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold)
+                    Text(if (s.outcomes.size == 1) "From 1 side" else "Worst of ${s.outcomes.size} sides", color = Color.White.copy(alpha = 0.8f))
+                }
+            }
+            TapeStripe()
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Panel {
+                    s.outcomes.forEachIndexed { i, o ->
+                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${side(o.plan.side)} side", fontWeight = FontWeight.Bold)
+                                Text(reasonText(o.result.reason) ?: "${o.plan.colour.replaceFirstChar { it.uppercase() }} tape",
+                                    color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            o.attempt.m.estRa?.takeIf { o.result.reason == null }?.let {
+                                Column(Modifier.padding(end = 16.dp), horizontalAlignment = Alignment.End) {
+                                    Text("%.0f".format(it), style = MaterialTheme.typography.titleLarge)
+                                    Text("cd/lx/m²", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            VerdictPill(o.result.verdict.name)
+                        }
+                    }
+                }
+                Text("Vehicle", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(s.plate, vm::setPlate, Modifier.fillMaxWidth(), label = { Text("Plate number") },
+                    textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters), singleLine = true, colors = whiteField)
+                s.message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
             }
         }
-        OutlinedTextField(s.plate, vm::setPlate, Modifier.fillMaxWidth(), label = { Text("Plate number") }, singleLine = true)
-        s.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(vm::save, Modifier.fillMaxWidth(), enabled = !s.busy) { Text(if (s.busy) "Signing…" else "Sign & save") }
-        TextButton(vm::restart) { Text("Discard") }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BigButton(if (s.busy) "Signing…" else "Sign and save", vm::save, enabled = !s.busy)
+            TextButton(vm::restart, Modifier.align(Alignment.CenterHorizontally)) { Text("Discard this inspection", color = Muted) }
+        }
+    }
+}
+
+// ---- 5. saved ---------------------------------------------------------------------------
+
+@Composable
+private fun SavedScreen(vm: InspectViewModel, plate: String, onDone: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(72.dp).background(PassGreen, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Check, null, Modifier.size(40.dp), tint = Color.White)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Saved", style = MaterialTheme.typography.headlineMedium)
+        if (plate.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            PlateChip(plate, large = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Signed and stored on this phone. It uploads automatically when there's a connection.", color = Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(32.dp))
+        BigButton("Inspect another vehicle", vm::restart)
+        Spacer(Modifier.height(12.dp))
+        BigOutlinedButton("Back to home", onDone)
     }
 }
