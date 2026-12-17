@@ -16,3 +16,7 @@ local.properties
 *.iml
 # Env
 .env
+
+# generated reference cards
+card/card-*
+card-*.png

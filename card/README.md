@@ -10,7 +10,8 @@
 | Batch QR | (82,88)–(118,124) | Encodes batch ID → `GET /cards/{batch_id}` |
 
 ```
-python card/make_card.py DEV-0001          # card-DEV-0001.png, print at 508 dpi
+python card/make_card.py DEV-0001 --out card/card-DEV-0001.pdf   # A4 PDF: print at Actual size, check the 100 mm line
+python card/make_card.py DEV-0001                                # card-DEV-0001.png, print at 508 dpi
 ```
 
 Cards wear out: each batch has an `expires_on`, and expired batches return "Card expired".

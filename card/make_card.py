@@ -55,5 +55,22 @@ if __name__ == "__main__":
     ap.add_argument("--out")
     a = ap.parse_args()
     out = a.out or f"card-{a.batch_id}.png"
-    cv2.imwrite(out, render(a.batch_id, a.px_per_mm))
-    print(f"{out}: print at {a.px_per_mm * 25.4:.0f} dpi for true size ({card.WIDTH_MM:.0f} x {card.HEIGHT_MM:.0f} mm)")
+    img = render(a.batch_id, a.px_per_mm)
+    if out.lower().endswith(".pdf"):
+        # A4 page with the card at true size and a 100 mm check line; print at "Actual size".
+        from PIL import Image   # pip install pillow; only needed for PDF output
+        s = a.px_per_mm
+        page = np.full((297 * s, 210 * s), 255, np.uint8)
+        x0, y0 = 5 * s, 20 * s
+        page[y0:y0 + img.shape[0], x0:x0 + img.shape[1]] = img
+        ry = y0 + img.shape[0] + 25 * s
+        cv2.line(page, (x0, ry), (x0 + 100 * s, ry), 0, 3)
+        for t in range(0, 101, 10):
+            cv2.line(page, (x0 + t * s, ry - (4 if t % 50 else 7) * s), (x0 + t * s, ry), 0, 3)
+        cv2.putText(page, "This line must measure exactly 100 mm. If not, reprint at Actual size / 100%.",
+                    (x0, ry + 9 * s), cv2.FONT_HERSHEY_SIMPLEX, s / 20 * 0.9, 0, 2)
+        Image.fromarray(page).save(out, resolution=s * 25.4)
+        print(f"{out}: A4, print at Actual size / 100% (no fit-to-page), then check the 100 mm line")
+    else:
+        cv2.imwrite(out, img)
+        print(f"{out}: print at {a.px_per_mm * 25.4:.0f} dpi for true size ({card.WIDTH_MM:.0f} x {card.HEIGHT_MM:.0f} mm)")
