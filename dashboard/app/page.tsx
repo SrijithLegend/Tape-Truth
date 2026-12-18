@@ -28,7 +28,7 @@ function Body() {
     const q = new URLSearchParams();
     if (plate) q.set("plate", plate);
     if (verdict) q.set("verdict", verdict);
-    if (from) q.set("from", new Date(from).toISOString());
+    if (from) q.set("from", new Date(from + "T00:00:00").toISOString());   // local day, like "to"
     if (to) q.set("to", new Date(to + "T23:59:59").toISOString());
     try {
       const [list, s] = await Promise.all([api<Inspection[]>(`/inspections?${q}`), api<Stats>(`/stats/summary?days=${days}`)]);

@@ -65,6 +65,9 @@ class InspectionRepository @Inject constructor(
     fun observe(plate: String = "", verdict: String? = null) = dao.observe(plate.trim().uppercase(), verdict)
     fun unsyncedCount() = dao.unsyncedCount()
 
+    /** Server rejections are final per attempt; once the cause is fixed (device re-registered, server back), send again. */
+    suspend fun retryFailed() { dao.retryFailed(); sync.syncNow() }
+
     suspend fun save(d: InspectionDraft): String = withContext(Dispatchers.IO) {
         val user = checkNotNull(session.user.value) { "sign in first" }
         val id = UUID.randomUUID().toString()

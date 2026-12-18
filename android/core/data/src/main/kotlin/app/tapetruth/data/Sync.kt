@@ -19,6 +19,9 @@ import app.tapetruth.network.TapeTruthApi
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
 import retrofit2.HttpException
@@ -80,7 +83,7 @@ class SyncWorker @AssistedInject constructor(
                 dao.updateSync(i.id, SyncStatus.COMPLETE, null, created.serverReceivedAt)
             } catch (e: HttpException) {
                 if (e.code() in 400..499 && e.code() != 401 && e.code() != 408 && e.code() != 429) {
-                    dao.updateSync(i.id, SyncStatus.FAILED, "HTTP ${e.code()}: ${e.response()?.errorBody()?.string()?.take(300)}", null)
+                    dao.updateSync(i.id, SyncStatus.FAILED, reason(e), null)
                 } else retry = true
             } catch (e: IOException) {
                 retry = true
@@ -91,6 +94,14 @@ class SyncWorker @AssistedInject constructor(
 
     companion object {
         private val PGM = "image/x-portable-graymap".toMediaType()
+
+        /** The server's "detail" message (FastAPI), not the raw JSON body. */
+        fun reason(e: HttpException): String {
+            val body = e.response()?.errorBody()?.string().orEmpty()
+            val detail = runCatching { Json.parseToJsonElement(body).jsonObject["detail"] }.getOrNull()
+            val text = (detail as? JsonPrimitive)?.content ?: detail?.toString() ?: body
+            return "server said ${e.code()}: ${text.take(200)}"
+        }
     }
 }
 

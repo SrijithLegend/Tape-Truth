@@ -20,3 +20,8 @@ local.properties
 # generated reference cards
 card/card-*
 card-*.png
+
+# tool-generated: Next.js agent notes, Kotlin and tsc caches
+dashboard/AGENTS.md
+android/.kotlin/
+dashboard/tsconfig.tsbuildinfo

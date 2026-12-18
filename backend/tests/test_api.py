@@ -203,3 +203,22 @@ def test_retention_purge(world, monkeypatch):
     from services import storage
     assert purge_old_frames() == 1
     assert storage.read(f"inspections/{body['id']}/{next(iter(body['upload_urls']))}/off.pgm") is None
+
+
+def test_otp_resend_keeps_guess_count(world):
+    c, phone = world["c"], "+910000000002"
+    c.post("/auth/otp/request", json={"phone": phone})
+    for _ in range(4):
+        c.post("/auth/otp/verify", json={"phone": phone, "code": "000000"})
+    code = c.post("/auth/otp/request", json={"phone": phone}).json()["dev_code"]   # resend: still 4 used
+    c.post("/auth/otp/verify", json={"phone": phone, "code": "000000"})               # 5th wrong guess: locked
+    assert "dev_code" not in c.post("/auth/otp/request", json={"phone": phone}).json()
+    assert c.post("/auth/otp/verify", json={"phone": phone, "code": code}).status_code == 401
+
+
+def test_times_stored_utc(world):
+    r = upload(world, make_record(world, captured_at="2027-01-10T09:30:00+05:30")).json()
+    got = world["c"].get(f"/inspections/{r['id']}", headers=world["insp"]).json()
+    from datetime import datetime
+    assert datetime.fromisoformat(got["captured_at"]) == datetime.fromisoformat("2027-01-10T04:00:00+00:00")
+    assert datetime.fromisoformat(got["server_received_at"]).tzinfo is not None

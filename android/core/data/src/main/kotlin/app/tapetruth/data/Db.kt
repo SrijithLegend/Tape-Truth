@@ -80,6 +80,9 @@ interface InspectionDao {
     @Query("SELECT COUNT(*) FROM inspection WHERE syncStatus != 'COMPLETE'")
     fun unsyncedCount(): Flow<Int>
 
+    @Query("UPDATE inspection SET syncStatus = 'PENDING', syncError = NULL WHERE syncStatus = 'FAILED'")
+    suspend fun retryFailed()
+
     @Query("UPDATE inspection SET syncStatus = :status, syncError = :error, serverReceivedAt = :receivedAt WHERE id = :id")
     suspend fun updateSync(id: String, status: SyncStatus, error: String?, receivedAt: String?)
 }

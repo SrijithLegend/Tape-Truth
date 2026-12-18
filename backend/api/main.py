@@ -71,6 +71,11 @@ def require(*roles):
     return dep
 
 
+def utc(dt: datetime | None) -> datetime | None:
+    """SQLite returns stored UTC times without an offset; say so, or clients read them as local time."""
+    return dt.replace(tzinfo=timezone.utc) if dt is not None and dt.tzinfo is None else dt
+
+
 def norm_plate(p: str) -> str:
     return "".join(p.split()).upper()
 
@@ -90,9 +95,14 @@ def otp_request(body: OtpRequest, db=Depends(db_session)):
     resp = {"sent": True}
     # Same answer for unknown numbers, so the endpoint can't be used to enumerate users.
     if db.scalar(select(User).where(User.phone == body.phone)):
+        old = db.get(OtpCode, body.phone)
+        live = old is not None and old.expires_at.replace(tzinfo=timezone.utc) >= now()
+        if live and old.attempts >= auth.OTP_MAX_ATTEMPTS:
+            return resp   # locked until the old code expires: asking again must not reset the guess count
         code = auth.new_otp()
+        # ponytail: no per-number resend cooldown (SMS cost); add one, or rate-limit at the gateway, before going live.
         db.merge(OtpCode(phone=body.phone, code_hash=auth.hash_otp(body.phone, code),
-                         expires_at=now() + auth.OTP_TTL, attempts=0))
+                         expires_at=now() + auth.OTP_TTL, attempts=old.attempts if live else 0))
         db.commit()
         auth.send_sms(body.phone, code)
         if auth.DEV_MODE:
@@ -180,7 +190,7 @@ def revoke_device(device_id: str, user: User = Depends(current_user), db=Depends
     if d is None or not (d.user_id == user.id or user.role == "admin" or (user.role == "supervisor" and owner.org_id == user.org_id)):
         raise HTTPException(404, "device not found")
     d.revoked_at = d.revoked_at or now(); db.commit()
-    return {"revoked_at": d.revoked_at}
+    return {"revoked_at": utc(d.revoked_at)}
 
 
 # ---- config & cards --------------------------------------------------------------------
@@ -288,7 +298,7 @@ def create_inspection(body: InspectionUpload, user: User = Depends(require("insp
     if existing:   # duplicate upload (retry after a dropped response): idempotent
         if existing.record_hash != body.record_hash:
             raise HTTPException(409, "inspection id exists with different content; records are append-only")
-        return {"id": existing.id, "status": existing.status, "server_received_at": existing.server_received_at,
+        return {"id": existing.id, "status": existing.status, "server_received_at": utc(existing.server_received_at),
                 "upload_urls": upload_urls(existing) if existing.status != "COMPLETE" else {}}
     if rec.corrects and db.get(Inspection, rec.corrects) is None:
         raise HTTPException(422, "corrected record not found")
@@ -298,7 +308,9 @@ def create_inspection(body: InspectionUpload, user: User = Depends(require("insp
         db.add(Vehicle(plate=plate))
     insp = Inspection(id=rec.id, record=body.record, record_hash=body.record_hash, device_signature=body.signature,
                       device_id=dev.id, inspector_id=user.id, org_id=user.org_id, plate_number=plate,
-                      lat=rec.lat, lng=rec.lng, captured_at=rec.captured_at, overall_verdict=rec.overall_verdict,
+                      # UTC: SQLite drops offsets, so mixed +05:30/UTC times would sort and filter hours off.
+                      lat=rec.lat, lng=rec.lng, captured_at=rec.captured_at.astimezone(timezone.utc),
+                      overall_verdict=rec.overall_verdict,
                       threshold_version=rec.threshold_version, corrects_id=rec.corrects)
     for m in rec.measurements:
         off_k, on_k = frame_keys(rec.id, m.id)
@@ -307,7 +319,7 @@ def create_inspection(body: InspectionUpload, user: User = Depends(require("insp
             card_batch_id=m.card_batch_id, frame_off_key=off_k, frame_on_key=on_k,
             frame_off_sha256=m.frame_off_sha256, frame_on_sha256=m.frame_on_sha256))
     db.add(insp); db.commit()
-    return {"id": insp.id, "status": insp.status, "server_received_at": insp.server_received_at, "upload_urls": upload_urls(insp)}
+    return {"id": insp.id, "status": insp.status, "server_received_at": utc(insp.server_received_at), "upload_urls": upload_urls(insp)}
 
 
 @app.put("/uploads/{key:path}")
@@ -348,10 +360,10 @@ def scoped(q, user: User):
 
 
 def summary(i: Inspection):
-    return {"id": i.id, "plate_number": i.plate_number, "lat": i.lat, "lng": i.lng, "captured_at": i.captured_at,
+    return {"id": i.id, "plate_number": i.plate_number, "lat": i.lat, "lng": i.lng, "captured_at": utc(i.captured_at),
             "overall_verdict": i.overall_verdict, "threshold_version": i.threshold_version, "status": i.status,
             "signature_ok": i.signature_ok, "disputed": i.disputed, "corrects_id": i.corrects_id,
-            "server_received_at": i.server_received_at,
+            "server_received_at": utc(i.server_received_at),
             "measurements": [{"side": m.side, "tape_colour": m.tape_colour, "est_ra": m.est_ra, "ratio": m.ratio,
                               "verdict": m.verdict, "card_batch_id": m.card_batch_id} for m in i.measurements]}
 

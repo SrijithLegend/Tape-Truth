@@ -22,6 +22,22 @@ The architecture spec is [claude.md](claude.md). This repo implements it end to 
 
 The Python and Kotlin measurement code are pinned together by `validation/datasets/golden/cases.json`. The Kotlin test replays it and must match Python to 1e-6.
 
+## Try it on one computer and a phone
+
+Windows PowerShell shown; on macOS/Linux write `ADMIN_PHONE=+910000000001 uvicorn ...` instead of `$env:...;`.
+
+1. **Backend** (`backend/`): `pip install -r requirements.txt`, then
+   `$env:ADMIN_PHONE="+910000000001"; uvicorn api.main:app --reload`.
+   API docs at http://localhost:8000/docs (the bare root URL is a 404 on purpose). In dev mode the OTP comes back in the response, so no SMS is needed.
+2. **Demo data** (optional): `python seed_demo.py` in `backend/` adds 14 signed inspections.
+3. **Dashboard** (`dashboard/`): `npm install; npm run dev`, then sign in at http://localhost:3000 with the admin number.
+4. **Phone over USB**: turn on USB debugging, then in `android/`:
+   `./gradlew :app:installDebug -PapiUrl=http://localhost:8000/` and `adb reverse tcp:8000 tcp:8000`.
+   Redo `adb reverse` after every replug. Add an inspector for your number on `/docs` (`POST /admin/orgs`, then `POST /admin/users`).
+   The phone also needs a device profile for its model (`Build.MODEL`) in a published config, or it shows "Device not calibrated".
+5. **Card**: `python card/make_card.py DEV-0001 --out card/card-DEV-0001.pdf`, print at 100 %, and check the 100 mm line.
+   Plain paper is enough to test the flow. Readings say Retake until the retro patch is real retro-reflective sheeting.
+
 ## Before real use
 
 - **Run Phase 0 first** (spec §12). The thresholds in `backend/config/latest.json` are placeholders, and the marginal band must come from measured error.

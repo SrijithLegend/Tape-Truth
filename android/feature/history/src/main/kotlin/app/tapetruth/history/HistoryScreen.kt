@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,19 +69,22 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 @HiltViewModel
-class HistoryViewModel @Inject constructor(repo: InspectionRepository) : ViewModel() {
+class HistoryViewModel @Inject constructor(private val repo: InspectionRepository) : ViewModel() {
     val plate = MutableStateFlow("")
     val verdict = MutableStateFlow<String?>(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val items = combine(plate, verdict, ::Pair).flatMapLatest { (p, v) -> repo.observe(p, v) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun retryFailed() { viewModelScope.launch { repo.retryFailed() } }
 }
 
 private val TIME = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm").withZone(ZoneId.systemDefault())
@@ -123,13 +127,13 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = hiltViewModel()) {
                 Modifier.fillMaxWidth().padding(32.dp), color = Muted, textAlign = TextAlign.Center)
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(items, key = { it.inspection.id }) { Item(it) }
+            items(items, key = { it.inspection.id }) { Item(it, vm::retryFailed) }
         }
     }
 }
 
 @Composable
-private fun Item(item: InspectionWithMeasurements) {
+private fun Item(item: InspectionWithMeasurements, onRetry: () -> Unit) {
     val i = item.inspection
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,7 +156,10 @@ private fun Item(item: InspectionWithMeasurements) {
                 SyncStatus.FAILED -> "Upload failed" + (i.syncError?.let { ": $it" } ?: "")
             }
             Text("${time(i.capturedAtMs)}  ·  $sync", style = MaterialTheme.typography.bodySmall,
-                color = if (i.syncStatus == SyncStatus.FAILED) MaterialTheme.colorScheme.error else Muted, maxLines = 2)
+                color = if (i.syncStatus == SyncStatus.FAILED) MaterialTheme.colorScheme.error else Muted, maxLines = 3)
+            if (i.syncStatus == SyncStatus.FAILED) {
+                TextButton(onRetry, contentPadding = PaddingValues(0.dp)) { Text("Try uploading again") }
+            }
         }
     }
 }
