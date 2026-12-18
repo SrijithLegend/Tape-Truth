@@ -7,6 +7,7 @@ pip install -r requirements.txt
 python -m pytest -q                         # API tests (SQLite)
 ADMIN_PHONE=+910000000001 uvicorn api.main:app --reload
 python -m workers.jobs                      # signature re-verify + frame retention, hourly
+python seed_demo.py                         # dev only: 14 signed demo inspections for the dashboard
 ```
 
 | Endpoint | Who | Notes |
